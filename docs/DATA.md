@@ -34,7 +34,7 @@ data/training/<volume_name>/
 
 Clean and striped images have identical basenames. Each reference directory contains individual selected sections and a `<split>_reference_fused.png` file. The generator first samples `reference_num=50` candidates from the complete volume and then retains candidates belonging to each split, capped at `reference_num // 3` per split. Consequently, 50 does **not** guarantee 16 references in every split; it produces at most 16 and can yield fewer, especially in validation and test splits.
 
-The generator preserves its original behavior: the stored fused reference is the `float32` mean of the selected split references followed by 32×32 block averaging and uint8 quantization. The selected paper model does **not** train from that stored 32×32 image. Its training loader reads the individual `*_ref_*` sections, recomputes their floating-point mean, and applies 16×16 block averaging (`reference_preprocess=block_mean`, `reference_block_size=16`). This is why the original generator can be retained while the final checkpoint remains a genuine 16×16 retrained model.
+The generator saves a fused reference formed by averaging the selected split sections in float32, averaging 32×32 blocks, and quantizing to uint8. The training loader constructs the reference from the individual `*_ref_*` sections using the configured reference pool and block size. The default `block_mean` setting uses 32×32 pixels for E1 block32.
 
 ## Simulation profile
 

@@ -20,7 +20,7 @@ shopt -s nullglob
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_DIR=${PROJECT_DIR:-$(cd -- "${SCRIPT_DIR}/.." && pwd)}
 PYTHON_BIN=${PYTHON_BIN:-python}
-MODEL_PATH=${MODEL_PATH:-${PROJECT_DIR}/checkpoints/vemdestripe_seed42/best.pth}
+MODEL_PATH=${MODEL_PATH:-${PROJECT_DIR}/checkpoints/vemdestripe_e1_block32/best.pth}
 TEST_DATA_ROOT=${TEST_DATA_ROOT:-${PROJECT_DIR}/test_data}
 REFERENCE_ROOT=${REFERENCE_ROOT:-${PROJECT_DIR}/references}
 RESULT_ROOT=${RESULT_ROOT:-${PROJECT_DIR}/results/vemdestripe}
@@ -28,7 +28,7 @@ ONLY_DATASET=${ONLY_DATASET:-}
 
 # Paper-checkpoint profile. See docs/PAPER_CODE_ALIGNMENT.md before changing.
 NUM_REFERENCE=${NUM_REFERENCE:-16}
-STRUCT_BLOCK_SIZE=${STRUCT_BLOCK_SIZE:-16}
+STRUCT_BLOCK_SIZE=${STRUCT_BLOCK_SIZE:-32}
 
 mkdir -p "${PROJECT_DIR}/logs" "${RESULT_ROOT}"
 cd "${PROJECT_DIR}"

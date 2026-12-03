@@ -1,24 +1,13 @@
-# Manuscript–code alignment audit
+# Paper and release configuration
 
-This audit records the reproducibility discrepancy found while packaging the supplied method. It should be resolved before the final manuscript, result tables, checkpoint release, and GitHub tag are frozen.
+All main experiments used the optimized [E1 block32 checkpoint](../checkpoints/vemdestripe_e1_block32/best.pth). The independently trained block16 checkpoint was used only for the block-size ablation.
 
-| Item | Selected paper checkpoint/scripts | Current manuscript draft reviewed 2026-09-01 |
-|---|---:|---:|
-| Inference reference sections | up to 16 | 10 |
-| Reference block size | 16×16 | 16×16 |
-| Reference fusion order | float mean, then block mean | float mean, then block mean |
-| Model | fixed identity-residual CSG network | same conceptual network |
-| Loss | L1 + 0.1 edge + 0.3 photo + 0.1 SSIM | same |
+| Setting | Released optimized inference |
+| --- | --- |
+| Model weights | E1, epoch 197 |
+| Reference block size | 32 × 32 pixels in XY |
+| Selected reference sections | 16 from the input stack |
+| Axial calibration scale | Gaussian σ = 16 sections |
+| Export SHA-256 | `9dc1c35debd78256c35419fb36dd2111c4176a0b9da30f3bdabf537f43d82321` |
 
-The release defaults to **up to 16 references and 16×16 blocks**. The block-size setting is backed by its own independently trained checkpoint. Inspection of that checkpoint confirmed `reference_preprocess=block_mean`, `reference_block_size=16`, seed 42, fixed model, and fixed objective. Therefore, 16×16 is not an inference-only substitution applied to a 32×32 model.
-
-The training generator receives `reference_num=50`, samples candidates globally, and caps each split at 16. The realized count can be below 16 because only candidates falling inside a split are retained. Inference independently selects up to 16 sections from its reference directory. These facts should be stated precisely instead of saying that training always used exactly 16 references.
-
-The remaining mismatch concerns the number of inference reference sections. Before publication, choose one of the following evidence-based resolutions:
-
-1. **Checkpoint-script-faithful route:** retain the selected 16×16 weight, rerun all reported inference/evaluation with up to 16 references, and revise the manuscript reference count to 16.
-2. **Manuscript-faithful inference route:** retain the independently trained 16×16 weight, rerun every reported test with exactly 10 screened references, verify that this is the intended inference protocol, and regenerate every headline table and figure. If reference-count conditioning materially changes performance, also retrain under a strictly controlled 10-reference protocol.
-
-Do not report results produced with 16 references while claiming 10. The block-size ablation correctly uses separately retrained weights for no block, 16×16, 32×32, and 64×64; preserve that mapping in any paper table.
-
-The legacy development checkpoint is structurally compatible with `VEMDestripe`: all 205 state-dict keys match strictly and the parameter count is 1,909,811. The public method name is **vEMDestripe**; development experiment labels should appear only in private migration records, not as the algorithm name in the paper or README.
+Use `infer_optimized.py` for the [optimized PNG workflow](OPTIMIZED_INFERENCE.md). The TIFF/directory interface (`infer.py`) uses the same weights by default and supports a separate, screened reference pool. It has its own [postprocessing options](METHOD.md#original-inference-postprocessing). To reproduce an individual experiment, match the recorded reference sections, preprocessing and calibration as well as the checkpoint.

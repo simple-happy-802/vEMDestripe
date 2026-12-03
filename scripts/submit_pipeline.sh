@@ -4,7 +4,7 @@
 set -euo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_DIR=${PROJECT_DIR:-$(cd -- "${SCRIPT_DIR}/.." && pwd)}
-RUN_NAME=${RUN_NAME:-vemdestripe_retrain_seed42}
+RUN_NAME=${RUN_NAME:-vemdestripe_block32_retrain_seed42}
 CHECKPOINT_DIR=${CHECKPOINT_DIR:-${PROJECT_DIR}/checkpoints/${RUN_NAME}}
 # The dependent inference job must consume the checkpoint produced by this
 # training job, not the pretrained paper checkpoint bundled with the release.

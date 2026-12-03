@@ -12,19 +12,4 @@ shape mismatches:      0
 
 Both raw state dictionaries and trainer checkpoints containing `model_state_dict` are accepted by `infer.py`. Checkpoints saved under `DistributedDataParallel` with a leading `module.` prefix are normalized before strict loading.
 
-The selected 16×16 training checkpoint was verified with:
-
-```text
-epoch: 146
-reference_preprocess: block_mean
-reference_block_size: 16
-seed: 42
-```
-
-For the public repository, place the same binary at:
-
-```text
-checkpoints/vemdestripe_seed42/best.pth
-```
-
-For public archival, publish the file's SHA-256 and the complete training configuration. Do not rename a checkpoint from a different architecture and present it as vEMDestripe merely because non-strict loading succeeds; inference deliberately uses strict loading to prevent that error.
+The [released E1 checkpoint](../checkpoints/vemdestripe_e1_block32/best.pth) records architecture `E1`, epoch 197, 16 reference sections and a reference block size of 32 pixels. Its file SHA-256 is `9dc1c35debd78256c35419fb36dd2111c4176a0b9da30f3bdabf537f43d82321`. To verify the export from the repository root, run `(cd checkpoints && sha256sum -c CHECKSUMS.sha256)`.

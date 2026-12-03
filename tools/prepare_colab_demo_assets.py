@@ -176,7 +176,7 @@ def main() -> None:
             ),
             "FECNet": "Frozen output from the paper-comparison grayscale adaptation",
             "SSCOR": "Frozen output from the dataset-specific seed-42 run",
-            "vEMDestripe": "Frozen seed-42 paper-checkpoint output (16x16 reference block)",
+            "vEMDestripe": "Archived block16 ablation output (16x16 reference block)",
         },
         "files": {
             str(path.relative_to(output)).replace("\\", "/"): sha256(path)

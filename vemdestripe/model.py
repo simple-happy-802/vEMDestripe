@@ -12,9 +12,16 @@ Attribute names intentionally match the development checkpoint implementation. I
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+
+DEFAULT_CHECKPOINT = (
+    Path(__file__).resolve().parents[1] / "checkpoints" / "vemdestripe_e1_block32" / "best.pth"
+)
 
 
 class ChannelSpatialGate(nn.Module):

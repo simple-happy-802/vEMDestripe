@@ -1,7 +1,7 @@
 """Reference construction shared by training and inference.
 
 The supplied paper-checkpoint profile selects 16 screened sections, averages
-them in floating point, and replaces every non-overlapping 16 x 16 block by
+them in floating point, and replaces every non-overlapping 32 x 32 block by
 its mean. Screening is performed before running this module so restored
 outputs and labels cannot influence reference selection.
 """
@@ -32,7 +32,7 @@ def block_average(image: np.ndarray, block_size: int) -> np.ndarray:
 
 def build_reference(
     images: Sequence[np.ndarray],
-    block_size: int = 16,
+    block_size: int = 32,
     quantize: bool = True,
 ) -> np.ndarray:
     """Float-mean screened sections, then apply non-overlapping block means."""

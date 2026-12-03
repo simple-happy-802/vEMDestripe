@@ -6,7 +6,7 @@ Reference-guided restoration of axial stripe artifacts in volume electron micros
 
 This repository is the self-contained paper implementation of **vEMDestripe**. It includes synthetic paired-data generation, the fixed 1.91 M-parameter network, the fixed training objective, native/tiled inference, publication-oriented evaluation, and Slurm scripts for the complete workflow.
 
-> Reproducibility note: the original `infer.py` workflow uses a checkpoint independently trained with 16×16 block averaging and up to 16 reference sections. For the reference count in that workflow, see [the paper–code alignment notes](docs/PAPER_CODE_ALIGNMENT.md). The optimized E1 workflow below uses its own block32 checkpoint and automatically selects 16 sections from the input volume.
+> **Paper checkpoint.** All main experiments used the optimized [E1 block32 weights](checkpoints/vemdestripe_e1_block32/best.pth). The independently trained block16 model served only as an ablation control. The optimized command selects 16 reference sections and averages the fused reference in 32×32-pixel blocks. See the [reproducibility notes](docs/PAPER_CODE_ALIGNMENT.md).
 
 ## Method at a glance
 
@@ -111,14 +111,14 @@ Single-node, two-GPU training:
 torchrun --standalone --nproc_per_node=2 train.py \
   --data_dir data/training --image_size 1024 \
   --batch_size 2 --epochs 200 --lr 2e-4 --weight_decay 0.01 \
-  --checkpoint_dir checkpoints/vemdestripe_retrain_seed42 \
-  --output_dir outputs/vemdestripe_retrain_seed42 \
-  --log_dir logs/tensorboard/vemdestripe_retrain_seed42 \
+  --checkpoint_dir checkpoints/vemdestripe_block32_retrain_seed42 \
+  --output_dir outputs/vemdestripe_block32_retrain_seed42 \
+  --log_dir logs/tensorboard/vemdestripe_block32_retrain_seed42 \
   --lambda_l1 1.0 --lambda_edge 0.1 --lambda_photo 0.3 \
   --lambda_ssim 0.1 --photo_std_weight 0.5 \
   --local_window_sizes 32,64,128 \
   --use_fused_reference --reference_mode fused \
-  --reference_preprocess block_mean --reference_block_size 16 \
+  --reference_preprocess block_mean --reference_block_size 32 \
   --seed 42 --amp
 ```
 
@@ -139,16 +139,16 @@ Then run:
 python infer.py \
   --input_dir test_data/volume_a \
   --output_dir results/vemdestripe/volume_a \
-  --model checkpoints/vemdestripe_seed42/best.pth \
+  --model checkpoints/vemdestripe_e1_block32/best.pth \
   --reference references/volume_a \
   --num_reference 16 --reference_mode fused \
-  --reference_preprocess block_mean --struct_block_size 16 \
+  --reference_preprocess block_mean --struct_block_size 32 \
   --reference_selection uniform \
   --image_size 1024 --inference_size 1024 --overlap_ratio 0.25 \
   --no_z_context --no_z_postprocess --no_preview
 ```
 
-The original `infer.py` workflow uses the block16 checkpoint and runs
+The TIFF/directory interface (`infer.py`) defaults to the same E1 block32 weights and runs
 postprocessing after directory inference. It writes intermediate predictions
 to `network_raw/` and final `*_deflickered.png` files and a processing record
 to the output directory. Use a fresh output directory, and use the final
@@ -157,7 +157,7 @@ for the original workflow and its command options.
 
 Exactly 1024×1024 inputs use one whole-image pass. Other sizes use reflection-padded, 25%-overlap tiled inference; exterior blend weights are forced to one so the cosine window cannot create a one-pixel black border.
 
-For paired benchmarks, `scripts/03_infer.sbatch` can fall back to `<dataset>/groundtruth` or `<dataset>/test/clean` as the clean reference pool. That fallback is only for reproducing paired experiments. For real-data evaluation with this original block16 workflow, supply independently screened sections under `references/<dataset>`.
+For paired benchmarks, `scripts/03_infer.sbatch` can fall back to `<dataset>/groundtruth` or `<dataset>/test/clean` as the clean reference pool. That fallback is only for reproducing paired experiments. For real-data evaluation with the screened-reference Slurm workflow, supply independently screened sections under `references/<dataset>`.
 
 ## Slurm workflow
 
@@ -174,7 +174,7 @@ If `data/training` already exists:
 SKIP_DATA=true bash scripts/submit_pipeline.sh
 ```
 
-The dependency workflow passes `checkpoints/vemdestripe_retrain_seed42/best.pth` from the training job to inference. To evaluate only the bundled paper checkpoint, submit `scripts/03_infer.sbatch` directly instead.
+The dependency workflow passes `checkpoints/vemdestripe_block32_retrain_seed42/best.pth` from the training job to inference. To evaluate only the bundled paper checkpoint, submit `scripts/03_infer.sbatch` directly instead.
 
 Individual stages can be submitted with environment overrides:
 

@@ -17,15 +17,12 @@ from natsort import natsorted
 import numpy as np
 import torch
 
-from .model import create_model
+from .model import DEFAULT_CHECKPOINT, create_model
 from .optimized_alignment import fit_volume_luts
 from .reference import build_reference
 from .reference_quality import section_quality, select_spatial_references
 
 
-DEFAULT_CHECKPOINT = (
-    Path(__file__).resolve().parents[1] / "checkpoints" / "vemdestripe_e1_block32" / "best.pth"
-)
 CHECKPOINT_SHA256 = "9dc1c35debd78256c35419fb36dd2111c4176a0b9da30f3bdabf537f43d82321"
 
 

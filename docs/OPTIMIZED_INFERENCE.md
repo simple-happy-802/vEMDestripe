@@ -38,7 +38,7 @@ To reproduce a run that used the earlier automatic selector, add `--reference-se
 
 Choose a fresh output directory. `restored/` contains the final lossless PNGs with the input filenames. In `processing.json`, `reference_files` lists the selected filenames and `reference_selection` records the selector mode, version and selection details. The record also includes input order and hashes, checkpoint hash, geometry, device and processing time. The timer includes checkpoint loading, reference selection, inference, postprocessing and saving the PNGs. Use the final images for evaluation.
 
-The [original workflow](METHOD.md#original-inference-postprocessing) uses its own separately trained block16 weights. The [Bumbarger13 notebook](../colab/README.md) documents the source of its saved comparison assets.
+The [TIFF/directory workflow](METHOD.md#original-inference-postprocessing) defaults to the same E1 block32 weights and has its own postprocessing options. The [Bumbarger13 notebook](../colab/README.md) documents the source of its saved comparison assets.
 
 ## 中文
 

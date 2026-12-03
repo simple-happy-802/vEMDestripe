@@ -19,7 +19,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_DIR=${PROJECT_DIR:-$(cd -- "${SCRIPT_DIR}/.." && pwd)}
 PYTHON_BIN=${PYTHON_BIN:-python}
 DATA_DIR=${DATA_DIR:-${PROJECT_DIR}/data/training}
-RUN_NAME=${RUN_NAME:-vemdestripe_retrain_seed42}
+RUN_NAME=${RUN_NAME:-vemdestripe_block32_retrain_seed42}
 
 CHECKPOINT_DIR=${CHECKPOINT_DIR:-${PROJECT_DIR}/checkpoints/${RUN_NAME}}
 OUTPUT_DIR=${OUTPUT_DIR:-${PROJECT_DIR}/outputs/${RUN_NAME}}
@@ -44,7 +44,7 @@ test -f "${DATA_DIR}/dataset_info.json" || {
 FIRST_RAW_REFERENCE=$(find "${DATA_DIR}" -type f -path '*/reference/*_ref_*' -print -quit)
 if [ -z "${FIRST_RAW_REFERENCE}" ]; then
     echo "[ERROR] No individual split references found under ${DATA_DIR}" >&2
-    echo "        The 16x16 paper model must be trained from *_ref_* images, not the stored 32x32 fused PNG." >&2
+    echo "        Block32 training requires individual *_ref_* images to construct the reference." >&2
     exit 1
 fi
 
@@ -94,7 +94,7 @@ CMD=(
     --use_fused_reference
     --reference_mode fused
     --reference_preprocess block_mean
-    --reference_block_size 16
+    --reference_block_size 32
     --amp --disable_progress_bar
 )
 if [ -n "${RESUME_PATH}" ]; then CMD+=(--resume "${RESUME_PATH}"); fi

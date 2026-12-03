@@ -11,7 +11,7 @@ The model is not validated for clinical diagnosis, autonomous biological conclus
 ## Inputs and outputs
 
 - input section: grayscale, normalized internally from uint8 to `[0,1]`;
-- reference: floating-point mean of screened sections followed by 16×16 block averaging for the selected checkpoint;
+- reference: floating-point mean of screened sections followed by 32×32 block averaging for the released E1 checkpoint;
 - output: one restored uint8 section;
 - native training size: 1024×1024;
 - larger/different sizes: overlapping tiled inference.

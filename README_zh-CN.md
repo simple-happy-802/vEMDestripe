@@ -26,8 +26,7 @@ python infer_optimized.py --input-dir input/volume_a --output-dir results/volume
 
 在 CPU 上将设备设为 `--device cpu`。E1 推理后，程序自动沿 Z 校准亮度和对比度（高斯 σ = 16 张切片），以完整原始输入的整卷亮度和对比度为目标。校准后的 PNG 写入 `results/volume_a/restored/`。如需复现旧版自动选片，可在上述任一命令后加 `--reference-selection legacy`。输入尺寸、选片不足时的处理以及记录字段见[优化推理说明](docs/OPTIMIZED_INFERENCE.md#中文)。[本地网页演示](demo/README.md)也会自动选片。
 
-以下训练及 Slurm 脚本对应仓库的原版 block16 流程。使用这些脚本复现实验时，
-请核对参考切片数量与权重版本，见 [复现说明](docs/PAPER_CODE_ALIGNMENT.md)。
+论文所有主实验均使用[优化版 E1 block32 权重](checkpoints/vemdestripe_e1_block32/best.pth)。独立训练的 block16 仅用于消融对照。优化版流程选择 16 张参考切片，对其均值图做 32×32 像素分块平均。下方单独提交的 Slurm 推理任务默认加载同一份 E1 权重，见[复现说明](docs/PAPER_CODE_ALIGNMENT.md)。
 
 ## 服务器快速运行
 
@@ -65,7 +64,7 @@ bash scripts/submit_pipeline.sh
 SKIP_DATA=true DATA_DIR=/你的训练数据路径 bash scripts/submit_pipeline.sh
 ```
 
-一键流程会把本次重训得到的 `checkpoints/vemdestripe_retrain_seed42/best.pth` 自动传给推理任务。若只想评估项目内已经附带的论文权重，请直接提交 `scripts/03_infer.sbatch`，不要运行重训流水线。
+一键流程会把本次重训得到的 `checkpoints/vemdestripe_block32_retrain_seed42/best.pth` 自动传给推理任务。若只想评估项目内已经附带的论文权重，请直接提交 `scripts/03_infer.sbatch`，不要运行重训流水线。
 
 只使用已有权重推理：
 
@@ -79,7 +78,7 @@ sbatch --export=ALL,MODEL_PATH=/path/to/best.pth,TEST_DATA_ROOT=/path/to/test_da
 sbatch --export=ALL,MODEL_PATH=/path/to/best.pth,TEST_DATA_ROOT=/path/to/test_medium scripts/03_infer.sbatch
 ```
 
-使用上述原版 block16 流程处理真实数据时，在 `references/<数据集名>/` 中放置独立人工筛选的参考切片。对于带配对标签的模拟测试集，脚本允许使用 `groundtruth/` 作为复现实验用参考池，但论文中必须明确说明，且不能把这种结果当作无标签真实场景性能。
+使用上述 Slurm 推理脚本处理真实数据时，在 `references/<数据集名>/` 中放置独立人工筛选的参考切片。对于带配对标签的模拟测试集，脚本允许使用 `groundtruth/` 作为复现实验用参考池，但论文中必须明确说明，且不能把这种结果当作无标签真实场景性能。
 
 训练与推理细节分别见 [docs/DATA.md](docs/DATA.md)、[docs/METHOD.md](docs/METHOD.md) 和 [docs/EVALUATION.md](docs/EVALUATION.md)。
 

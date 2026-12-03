@@ -19,7 +19,7 @@ R_{\mathrm{block}}(x,y)=\frac{1}{|\Omega|}\sum_{(u,v)\in\Omega}\bar R(u,v),
 \qquad (x,y)\in\Omega.
 \]
 
-The selected paper-checkpoint profile uses `K=16` and `b=16`. Averaging is performed in `float32` before quantization. Screening must be independent of model output and evaluation labels for a deployment or real-data claim.
+The selected paper-checkpoint profile uses `K=16` and `b=32`. Averaging is performed in `float32` before quantization. Screening must be independent of model output and evaluation labels for a deployment or real-data claim.
 
 ## Network
 

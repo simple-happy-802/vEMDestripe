@@ -29,7 +29,7 @@ except ImportError:
     def natsorted(items):
         return sorted(items)
 
-from vemdestripe.model import VEMDestripe
+from vemdestripe.model import DEFAULT_CHECKPOINT, VEMDestripe
 from vemdestripe.reference import block_average
 
 
@@ -73,7 +73,7 @@ def destroy_reference_structure(image):
     raise ValueError(f'Unsupported reference image dimensions: {source.shape}')
 
 
-def block_mean_reference_structure(image, block_size=16):
+def block_mean_reference_structure(image, block_size=32):
     """Match V3 training: replace every block by its mean, then quantize."""
     if image is None:
         return None
@@ -210,7 +210,7 @@ class VEMDestripeInferencer:
                  image_size=1024, inference_size=1024, overlap_ratio=0.25,
                  use_sliding_window=True, use_z_postprocess=False,
                  upsample_xy=1.0, upsample_order=1,
-                 destroy_reference_struct=True, struct_block_size=16, struct_num_keep_blocks=0,
+                 destroy_reference_struct=True, struct_block_size=32, struct_num_keep_blocks=0,
                  z_sequence_length=8, use_z_context=False,
                  reference_mode='fused', single_reference_index=0,
                  legacy_per_image_normalization=False,
@@ -966,8 +966,8 @@ def parse_args():
                         help="输入目录")
     parser.add_argument('--output_dir', type=str, default=None,
                         help="输出目录")
-    parser.add_argument('--model', '-m', type=str, required=True,
-                        help="模型权重路径")
+    parser.add_argument('--model', '-m', type=str, default=str(DEFAULT_CHECKPOINT),
+                        help="模型权重路径，默认使用发布的 E1 block32 权重")
 
     parser.add_argument('--reference', '-r', type=str, default=None,
                         help="参考图像路径")
@@ -1001,8 +1001,8 @@ def parse_args():
                         help="输出格式")
 
     # 【新增】Reference结构破坏参数
-    parser.add_argument('--struct_block_size', type=int, default=16,
-                        help="非重叠参考图 block 边长；16 精确复现论文配置 checkpoint")
+    parser.add_argument('--struct_block_size', type=int, default=32,
+                        help="非重叠参考图 block 边长；E1 block32 权重使用 32")
     parser.add_argument(
         '--reference_preprocess', default='block_mean',
         choices=['legacy', 'block_mean', 'raw_mean', 'zero', 'self'],

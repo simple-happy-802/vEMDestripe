@@ -86,7 +86,7 @@ def destroy_reference_structure(image, block_size=16):
     raise ValueError(f'Unsupported reference image dimensions: {source.shape}')
 
 
-def block_mean_reference_structure(image, block_size=16):
+def block_mean_reference_structure(image, block_size=32):
     """Replace every non-overlapping block by its mean, matching V3 generation."""
     if image is None:
         return None
@@ -103,7 +103,7 @@ class PairedVEMDataset(Dataset):
                  use_fused_reference=True, z_sequence_length=8,
                  reference_mode='fused',
                  single_reference_policy='random', single_reference_index=0,
-                 reference_preprocess='block_mean', reference_block_size=16):
+                 reference_preprocess='block_mean', reference_block_size=32):
         self.data_dir = data_dir
         self.split = split
         self.image_size = image_size
@@ -979,7 +979,7 @@ def main():
                         help="不使用融合参考图像")
     parser.add_argument('--reference_mode', type=str, default='fused', choices=['fused', 'single'],
                         help="参考图输入：fused=多张融合后结构破坏图；single=一张单参考图的结构破坏图")
-    parser.add_argument('--reference_block_size', type=int, default=16,
+    parser.add_argument('--reference_block_size', type=int, default=32,
                         help="block_mean 参考图预处理的非重叠分块大小")
     parser.add_argument(
         '--reference_preprocess', type=str, default='block_mean',

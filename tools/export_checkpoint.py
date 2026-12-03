@@ -40,7 +40,7 @@ def main() -> None:
     parser.add_argument("source", type=Path, help="training checkpoint to export")
     parser.add_argument("output", type=Path, help="portable checkpoint path")
     parser.add_argument("--num-reference", type=int, default=16)
-    parser.add_argument("--reference-block-size", type=int, default=16)
+    parser.add_argument("--reference-block-size", type=int, default=32, help="Reference block size used to train this checkpoint")
     args = parser.parse_args()
 
     try:

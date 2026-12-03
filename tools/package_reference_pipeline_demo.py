@@ -104,6 +104,9 @@ def build(args: argparse.Namespace) -> tuple[Path, str]:
         raise FileExistsError("Refusing to overwrite an existing bundle or archive")
     if args.workers < 1 or args.workers > 16:
         raise ValueError("Use between 1 and 16 input-reading workers")
+    checkpoint = args.archived_checkpoint
+    if sha256(checkpoint) != CHECKPOINT_SHA256:
+        raise ValueError("Archived block16 ablation checkpoint SHA-256 mismatch")
     base_manifest = verify_base(base)
     plan_path = comparison / "plan.json"
     plan = read_json(plan_path)
@@ -130,7 +133,7 @@ def build(args: argparse.Namespace) -> tuple[Path, str]:
     names = info["reference_indices"]
     if (info["num_input_images_total"] != 2651 or info["num_reference_used"] != 11
             or info["reference_structure_destruction"] != "mean_fusion_then_block_mean_16"):
-        raise ValueError("The frozen result is not the selected complete 16x16 pipeline")
+        raise ValueError("The frozen result is not the archived block16 ablation pipeline")
     if sorted(p.name for p in (base / "reference").glob("*.png")) != sorted(names):
         raise ValueError("The supplied bundle reference pool is not the original selected pool")
     reference_inventory = []
@@ -178,9 +181,6 @@ def build(args: argparse.Namespace) -> tuple[Path, str]:
         raise ValueError("Fresh calibration parameters differ from the provided evaluation CSV")
     if not np.array_equal(lut, lookup_table(expected[-2], expected[-1])):
         raise ValueError("Calibration mapping differs from the evaluated 256-level LUT")
-    checkpoint = Path(__file__).resolve().parents[1] / "checkpoints/vemdestripe_seed42/best.pth"
-    if sha256(checkpoint) != CHECKPOINT_SHA256:
-        raise ValueError("Unexpected public checkpoint")
     calibration_path = comparison / "results" / DATASET_ID / SOURCE_LABEL / "CALIBRATION.json"
     marker_path = calibration_path.with_name("COMPLETE.json")
     marker = read_json(marker_path)
@@ -274,7 +274,7 @@ def build(args: argparse.Namespace) -> tuple[Path, str]:
                                               "FECNet": "precomputed/FECNet", "SSCOR": "precomputed/SSCOR",
                                               "vEMDestripe": "precomputed/vEMDestripe_final"})
     manifest["methods"]["vEMDestripe"] = (
-        "Frozen 16x16 released-checkpoint output plus one whole-volume mean/std map fitted on all 2651 outputs "
+        "Archived block16 ablation output plus one whole-volume mean/std map fitted on all 2651 outputs "
         "to the 11 recorded original references; this demo crops calibrated local Z [777,809)"
     )
     manifest["processing_contexts"]["vEMDestripe"] = record["source_context"]
@@ -296,6 +296,8 @@ def build(args: argparse.Namespace) -> tuple[Path, str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archived-checkpoint", type=Path, required=True,
+                        help="Block16 checkpoint used to create the historical output")
     parser.add_argument("--base-bundle", type=Path, required=True)
     parser.add_argument("--comparison-root", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
