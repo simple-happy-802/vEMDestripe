@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import torch
 
-from vemdestripe.optimized import DEFAULT_CHECKPOINT, run_volume
+from vemdestripe.optimized import DEFAULT_CHECKPOINT, preview_references, run_volume
 
 
 def main():
@@ -15,10 +15,22 @@ def main():
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--workers", type=int, default=4, help="PNG I/O workers")
+    parser.add_argument("--reference-selection", choices=("quality", "legacy"), default="quality",
+                        help="Screen section quality (default) or reproduce the original histogram selector")
+    parser.add_argument("--select-only", action="store_true",
+                        help="Export reference filenames and a thumbnail sheet without loading network weights")
     args = parser.parse_args()
     torch.set_num_threads(1)
     cv2.setNumThreads(1)
-    record = run_volume(args.input_dir, args.output_dir, args.checkpoint, args.device, args.workers)
+    if args.select_only:
+        record = preview_references(args.input_dir, args.output_dir, args.workers,
+                                    reference_selection=args.reference_selection)
+        print(f"Selected {len(record['reference_files'])} sections from {record['shape_zyx'][0]}")
+        print(f"Preview: {args.output_dir / 'reference_sections.png'}")
+        print(f"Selection: {args.output_dir / 'reference_selection.json'}")
+        return
+    record = run_volume(args.input_dir, args.output_dir, args.checkpoint, args.device, args.workers,
+                        reference_selection=args.reference_selection)
     print(f"Restored {record['shape_zyx'][0]} sections in {record['processing_seconds']:.3f} s")
     print(f"Results: {args.output_dir / 'restored'}")
 

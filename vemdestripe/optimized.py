@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import hashlib
 from io import BytesIO
 import json
@@ -19,6 +20,7 @@ import torch
 from .model import create_model
 from .optimized_alignment import fit_volume_luts
 from .reference import build_reference
+from .reference_quality import section_quality, select_spatial_references
 
 
 DEFAULT_CHECKPOINT = (
@@ -60,6 +62,7 @@ def histogram(image):
 
 
 def select_references(histograms):
+    """Historical histogram-only selector, retained for reproducing previous runs."""
     levels = np.arange(256)
     means = histograms @ levels
     stds = np.sqrt(np.maximum(0, histograms @ (levels**2) - means**2))
@@ -77,14 +80,7 @@ def select_references(histograms):
     return [int(group[np.argmin(rank[group])]) for group in np.array_split(eligible, 16)]
 
 
-def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu", workers=4,
-               progress=None):
-    """Restore a PNG directory and return the completed processing record.
-
-    Each section keeps its input filename. Progress receives completed and total
-    inference section counts. A completed output directory has processing.json.
-    """
-    started = perf_counter()
+def _volume_paths(input_dir, output_dir, workers, reference_selection):
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
     if output_dir == input_dir or input_dir in output_dir.parents:
@@ -93,18 +89,119 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
         raise FileExistsError(f"Output already exists: {output_dir}")
     if workers < 1:
         raise ValueError("workers must be positive")
+    if reference_selection not in {"quality", "legacy"}:
+        raise ValueError("reference_selection must be 'quality' or 'legacy'")
     paths = natsorted(
         sorted(p for p in input_dir.iterdir() if p.is_file() and p.suffix.lower() == ".png"),
         key=lambda p: p.name,
     )
     if len(paths) < 16:
         raise ValueError("Provide at least 16 grayscale PNG sections")
+    return paths, output_dir
+
+
+@dataclass
+class _ScreenedVolume:
+    paths: list
+    shape: tuple
+    hashes: list
+    histograms: np.ndarray
+    indices: list
+    selection: dict
+
+    def read_checked(self, index):
+        path = self.paths[index]
+        image, digest = read_section(path)
+        if digest != self.hashes[index]:
+            raise ValueError(f"Input changed during processing: {path.name}")
+        return image
+
+    def metadata(self):
+        return {
+            "shape_zyx": list(self.shape),
+            "input_files": [path.name for path in self.paths],
+            "input_sha256": {p.name: h for p, h in zip(self.paths, self.hashes)},
+            "reference_files": [self.paths[i].name for i in self.indices],
+            "reference_selection": self.selection,
+        }
+
+
+def _screen_volume(paths, workers, reference_selection):
+    def inspect(path):
+        image, digest = read_section(path)
+        if any(size < 32 or size % 8 for size in image.shape):
+            raise ValueError("Each XY dimension must be at least 32 and divisible by 8")
+        features = section_quality(image) if reference_selection == "quality" else None
+        return image.shape, digest, histogram(image), features
+
+    with ThreadPoolExecutor(max_workers=workers) as readers:
+        records = list(ordered_map(readers, inspect, paths, workers))
+    shape = records[0][0]
+    if any(record[0] != shape for record in records):
+        raise ValueError("All input sections must have identical XY dimensions")
+    input_hist = np.stack([record[2] for record in records])
+    if reference_selection == "quality":
+        indices, selection_info = select_spatial_references(input_hist, [record[3] for record in records])
+    else:
+        indices = select_references(input_hist)
+        selection_info = {"version": "histogram-v1", "indices": indices}
+    return _ScreenedVolume(paths, (len(paths), *shape), [r[1] for r in records], input_hist,
+                           indices, {**selection_info, "mode": reference_selection})
+
+
+def preview_references(input_dir, output_dir, workers=4, *, reference_selection="quality"):
+    """Export the production selection and a native-grey reference contact sheet."""
+    paths, output = _volume_paths(input_dir, output_dir, workers, reference_selection)
+    selected = _screen_volume(paths, workers, reference_selection)
+    side, gap, label, columns = 192, 12, 26, 4
+    nrows = (len(selected.indices) + columns - 1) // columns
+    sheet = np.full((nrows * (side + label + gap) + gap, columns * (side + gap) + gap), 255,
+                    dtype=np.uint8)
+    for tile, z in enumerate(selected.indices):
+        image = selected.read_checked(z)
+        height, width = image.shape
+        scale = side / max(height, width)
+        width = max(1, round(width * scale))
+        height = max(1, round(height * scale))
+        thumbnail = cv2.resize(image, (width, height),
+                               interpolation=cv2.INTER_AREA if scale <= 1 else cv2.INTER_NEAREST)
+        row, col = divmod(tile, columns)
+        x = gap + col * (side + gap) + (side - width) // 2
+        y = gap + row * (side + label + gap) + (side - height) // 2
+        sheet[y:y+height, x:x+width] = thumbnail
+        origin = (gap + col * (side + gap), gap + row * (side + label + gap) + side + 18)
+        cv2.putText(sheet, f"z = {z}", origin, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 0, 1, cv2.LINE_AA)
+
+    ok, png = cv2.imencode(".png", sheet)
+    if not ok:
+        raise OSError("Could not encode reference-section preview")
+    record = {**selected.metadata(), "preview": {"file": "reference_sections.png",
+              "grey_limits": [0, 255], "index_base": 0}}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as staging:
+        ready = Path(staging) / "review"
+        ready.mkdir()
+        (ready / "reference_sections.png").write_bytes(png.tobytes())
+        (ready / "reference_selection.json").write_text(
+            json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        ready.rename(output)
+    return record
+
+
+def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu", workers=4,
+               progress=None, *, reference_selection="quality"):
+    """Restore a PNG directory and return the completed processing record.
+
+    Each section keeps its input filename. Progress receives completed and total
+    inference section counts. A completed output directory has processing.json.
+    """
+    started = perf_counter()
+    paths, output_dir = _volume_paths(input_dir, output_dir, workers, reference_selection)
     device = torch.device(device)
     if device.type not in {"cpu", "cuda"}:
         raise ValueError("Choose a CPU or CUDA device")
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA is unavailable. Choose CPU or install a CUDA-enabled PyTorch build.")
-
     checkpoint_bytes = Path(checkpoint).read_bytes()
     digest = hashlib.sha256(checkpoint_bytes).hexdigest()
     if digest != CHECKPOINT_SHA256:
@@ -114,33 +211,14 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
     model.load_state_dict(weights["model_state_dict"], strict=True)
     model.to(device).eval()
     del weights, checkpoint_bytes
-
-    def inspect(path):
-        image, digest = read_section(path)
-        return image.shape, digest, histogram(image)
-
-    with ThreadPoolExecutor(max_workers=workers) as readers:
-        records = list(ordered_map(readers, inspect, paths, workers))
-    shape = records[0][0]
-    if any(record[0] != shape for record in records):
-        raise ValueError("All input sections must have identical XY dimensions")
-    if any(size < 32 or size % 8 for size in shape):
-        raise ValueError("Each XY dimension must be at least 32 and divisible by 8")
-    input_hist = np.stack([record[2] for record in records])
-    indices = select_references(input_hist)
-
-    def read_checked(index):
-        image, digest = read_section(paths[index])
-        if digest != records[index][1]:
-            raise ValueError(f"Input changed during processing: {paths[index].name}")
-        return image
-
+    selected = _screen_volume(paths, workers, reference_selection)
+    input_hist = selected.histograms
     def tensor(image):
         return torch.from_numpy(image.astype(np.float32) / 255.0)[None, None].to(device)
 
-    reference = tensor(build_reference([read_checked(i) for i in indices], block_size=32))
+    reference = tensor(build_reference([selected.read_checked(i) for i in selected.indices], block_size=32))
     output_dir.mkdir(parents=True, exist_ok=False)
-    volume_shape = (len(paths), *shape)
+    volume_shape = selected.shape
     with TemporaryDirectory(prefix=".processing-", dir=output_dir) as scratch:
         scratch = Path(scratch)
         # A disk-backed byte spool keeps the volume out of the Python heap.
@@ -162,7 +240,7 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
                         torch.no_grad(),
                     ):
                         for z, image in enumerate(
-                            ordered_map(readers, read_checked, range(len(paths)), workers)
+                            ordered_map(readers, selected.read_checked, range(len(paths)), workers)
                         ):
                             prediction = model(torch.cat((tensor(image), reference), dim=1))
                             pixels = prediction[0, 0].cpu().numpy()
@@ -197,13 +275,10 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
 
     record = {
         "status": "complete",
-        "workflow": "fixed-e1-block32-v1",
+        "workflow": "fixed-e1-block32-v2" if reference_selection == "quality" else "fixed-e1-block32-v1",
         "checkpoint_sha256": digest,
         "device": str(device),
-        "shape_zyx": list(volume_shape),
-        "input_files": [path.name for path in paths],
-        "input_sha256": {path.name: row[1] for path, row in zip(paths, records)},
-        "reference_files": [paths[i].name for i in indices],
+        **selected.metadata(),
         "reference_block_size": 32,
         "postprocessing": {"scheme": "trend_both_s16", "reference": "complete input volume"},
         "processing_seconds": perf_counter() - started,

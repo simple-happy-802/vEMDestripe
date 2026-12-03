@@ -1,10 +1,12 @@
 # vEMDestripe
 
+[中文使用说明](README_zh-CN.md)
+
 Reference-guided restoration of axial stripe artifacts in volume electron microscopy (vEM).
 
 This repository is the self-contained paper implementation of **vEMDestripe**. It includes synthetic paired-data generation, the fixed 1.91 M-parameter network, the fixed training objective, native/tiled inference, publication-oriented evaluation, and Slurm scripts for the complete workflow.
 
-> Reproducibility note: the selected paper checkpoint was independently trained with 16×16 block averaging. Its scripts use up to 16 reference sections, whereas the current manuscript draft states 10. The default scripts reproduce the selected checkpoint. Read [docs/PAPER_CODE_ALIGNMENT.md](docs/PAPER_CODE_ALIGNMENT.md) before reporting results.
+> Reproducibility note: the original `infer.py` workflow uses a checkpoint independently trained with 16×16 block averaging and up to 16 reference sections. For the reference count in that workflow, see [the paper–code alignment notes](docs/PAPER_CODE_ALIGNMENT.md). The optimized E1 workflow below uses its own block32 checkpoint and automatically selects 16 sections from the input volume.
 
 ## Method at a glance
 
@@ -33,19 +35,22 @@ runs on CPU. The optional live mode runs inference on a 32-section volume
 with a GPU. See [the demo guide](colab/README.md) for the source and display
 windows and the download options.
 
-## Optimized inference
+## Automatic reference selection and optimized inference
 
-Run the fixed E1 model on a directory of numbered grayscale PNG sections.
-The command includes inference and postprocessing and records the total
-processing time. The block32 checkpoint ships with the repository.
+Place one complete volume of numbered, 8-bit grayscale PNG sections in `input/volume_a/`.
+The optimized E1 workflow screens the native XY sections for large dark or bright areas and uneven illumination, then selects 16 with similar brightness and contrast across depth. To inspect the selection on CPU before running the model:
+
+```bash
+python infer_optimized.py --select-only --input-dir input/volume_a --output-dir review/volume_a
+```
+
+Open `review/volume_a/reference_sections.png` for the common-grayscale preview and `reference_selection.json` for the source filenames and zero-based Z indices. To restore the volume, point the following command at the same **original input**, and choose a new output path. With identical input and selector settings, it selects the same sections.
 
 ```bash
 python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda
 ```
 
-Use `--device cpu` for a CPU run. See the [optimized inference guide](docs/OPTIMIZED_INFERENCE.md)
-for input requirements and output files. The [web demo](demo/README.md) accepts a
-ZIP of PNG sections and displays matched XY, XZ and YZ views.
+Use `--device cpu` for CPU inference. After E1 inference, the program automatically calibrates brightness and contrast along Z (Gaussian σ = 16 sections) using the complete original volume as the target for overall brightness and contrast. The calibrated PNGs are in `results/volume_a/restored/`. To reproduce an older automatic selection, add `--reference-selection legacy` to either command. See the [input requirements and selection report guide](docs/OPTIMIZED_INFERENCE.md). The [local web demo](demo/README.md) uses the default selector on uploaded PNG stacks.
 
 ## Repository layout
 
@@ -157,7 +162,7 @@ for the original workflow and its command options.
 
 Exactly 1024×1024 inputs use one whole-image pass. Other sizes use reflection-padded, 25%-overlap tiled inference; exterior blend weights are forced to one so the cosine window cannot create a one-pixel black border.
 
-For paired benchmarks, `scripts/03_infer.sbatch` can fall back to `<dataset>/groundtruth` or `<dataset>/test/clean` as the clean reference pool. That fallback is only for reproducing paired experiments. Real-data evaluation must use independently screened sections under `references/<dataset>`.
+For paired benchmarks, `scripts/03_infer.sbatch` can fall back to `<dataset>/groundtruth` or `<dataset>/test/clean` as the clean reference pool. That fallback is only for reproducing paired experiments. For real-data evaluation with this original block16 workflow, supply independently screened sections under `references/<dataset>`.
 
 ## Slurm workflow
 
