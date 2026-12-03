@@ -22,3 +22,7 @@ The local demo interval is `z=[777,809)`, corresponding to public mip-0
 `z=[887,919)`. The nominal public mip-0 XY region is
 `x=[11164,12188), y=[11164,12188)`. Local images are transposed relative to
 the public XY planes and retain the project's verified historical alignment.
+
+The live E1 demo processes local sections 761–824 (public Z [871, 935)).
+The 32 flanking sections in `bumbarger13_context.zip` use the same source,
+XY region, orientation and attribution as the central comparison window.
