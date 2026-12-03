@@ -8,9 +8,7 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/simple-happy-802/vEMDestripe/blob/main/colab/vEMDestripe_Bumbarger_Pipeline_Demo.ipynb)
 
-演示会保存 vEMDestripe 推理后处理的结果，提供同位置 XY、XZ、YZ 查看、
-对比指标和 ZIP 下载。默认模式用已保存的网络输出，在 CPU 上运行。
-GPU 模式可现场推理 32 张切片。详见 [Colab 演示说明](colab/README.md)。
+Bumbarger13 演示从连续 64 张原图中自动选出 16 张参考片，现场运行 E1 与 σ16 校准。可以查看参考片、原图和校准结果同位置的 XZ、YZ 对照，以及中央 32 张的五组结果。[演示说明](colab/发布与使用.md)
 
 ## 自动选择参考切片与整卷推理
 

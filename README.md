@@ -28,12 +28,7 @@ where `Lphoto` matches global and local mean/standard-deviation statistics at 32
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/simple-happy-802/vEMDestripe/blob/main/colab/vEMDestripe_Bumbarger_Pipeline_Demo.ipynb)
 
-The Bumbarger13 notebook shows saved results alongside the original input and
-other methods. It runs vEMDestripe's demo postprocessing before exporting
-the results for evaluation. The default mode uses saved network output and
-runs on CPU. The optional live mode runs inference on a 32-section volume
-with a GPU. See [the demo guide](colab/README.md) for the source and display
-windows and the download options.
+The Bumbarger13 notebook selects 16 references, runs E1 on 64 consecutive sections and applies σ16 calibration. Inspect the references and matched original/restored XZ and YZ views, then compare five inputs on the central 32 sections. See [the demo guide](colab/README.md).
 
 ## Automatic reference selection and optimized inference
 
