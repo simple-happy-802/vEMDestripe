@@ -40,6 +40,14 @@ Choose a fresh output directory. `restored/` contains the final lossless PNGs wi
 
 The [TIFF/directory workflow](METHOD.md#original-inference-postprocessing) defaults to the same E1 block32 weights and has its own postprocessing options. The [Bumbarger13 notebook](../colab/README.md) documents the source of its saved comparison assets.
 
+### Optional half-field correction
+
+The optimized CLI and Python API leave regional correction **off by default**. Enable it with `--regional-correction` or `run_volume(..., regional_correction=True)`. Use a registered stack with consecutive native Z indices at the end of the PNG filenames. Inspect the suspect raw XY section alongside its immediate neighbours. A suitable artifact divides a single section into two broad regions of different brightness, with a long boundary that is absent at the same position in neighbouring sections. Visible texture on both sides supplies the information for a photometric correction.
+
+Use the default E1 + σ16 workflow for whole-section brightness fluctuations. Regional correction is designed for isolated half-field artifacts. Persistent anatomical boundaries, gradual shading, missing tissue and saturated regions fall outside its intended scope. The first and last two sections retain their σ16 output because the regional fit requires two neighbours on either side.
+
+For each accepted section, the program uses the four neighbouring σ16-calibrated sections to estimate separate intensity mappings for the two regions, then applies the mappings to the current native section. Sections that fail screening retain their σ16 output. In `regional_decisions.csv`, `z_index` starts at zero within the supplied stack, `filename` preserves the source name, and `applied` marks a corrected section. `processing.json` records the number corrected under `postprocessing.regional.applied_sections`.
+
 ## 中文
 
 优化版使用固定 E1 权重。默认选片模式 `quality` 逐张检查原生 XY 切片中的大面积暗区、亮区和局部亮度不均，在不同深度选择亮度和对比度接近的参考片。程序对选中的切片取浮点均值，再进行 32 × 32 像素分块平均，得到输入网络的共享参考图。
@@ -69,3 +77,11 @@ python infer_optimized.py --input-dir input/volume_a --output-dir results/volume
 CPU 推理使用 `--device cpu`。E1 推理完成后，程序沿 Z 对各层的平均灰度和灰度标准差的对数作高斯平滑（σ = 16 张原生切片），再以完整原始输入的整卷均值和标准差为目标，逐层校准强度。两种选片模式在整卷推理时都会自动执行这一步；`--select-only` 只导出选片。[σ16 校准实现](../vemdestripe/optimized_alignment.py)
 
 最终无损 PNG 保存在 `restored/`，已完成校准，文件名与输入一致。处理记录 `processing.json` 中，`reference_files` 列出选中的文件名，`reference_selection` 记录选片模式、版本和选择详情。记录还包括输入顺序、尺寸、校验值和用时。ZIP 上传和截面查看见[网页演示](../demo/README.md)。
+
+### 半幅亮暗分区校正
+
+优化推理命令和 Python 接口均**默认关闭**此模式。命令行添加 `--regional-correction` 即可启用；在 Python 中使用 `run_volume(..., regional_correction=True)`。输入应为已配准的连续切片，PNG 文件名末尾使用连续的原生 Z 编号。判断是否适用时，可对照原始 XY 切片及其前后层：若一张切片突然出现一条较长的亮暗分界，两侧仍有组织纹理，而相邻层的同位置没有这条分界，则适合启用。
+
+整层亮度随 Z 波动时，沿用默认 E1 + σ16 流程即可。跨多层持续存在的组织边界、渐变照明、组织缺失及饱和区域均超出此模式的适用范围。分区拟合需要前后各两张切片，因此首尾各两张保留 σ16 输出。
+
+对通过检测的切片，程序从前后共四张经 σ16 校准的切片估计两侧的灰度映射，再作用于当前原生切片。其余切片保留 σ16 输出。`regional_decisions.csv` 中的 `z_index` 从当前输入栈的 0 开始，`filename` 保留原始文件名，`applied` 表示该层已校正。`processing.json` 的 `postprocessing.regional.applied_sections` 记录实际校正层数。

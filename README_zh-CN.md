@@ -26,6 +26,16 @@ python infer_optimized.py --input-dir input/volume_a --output-dir results/volume
 
 在 CPU 上将设备设为 `--device cpu`。E1 推理后，程序自动沿 Z 校准亮度和对比度（高斯 σ = 16 张切片），以完整原始输入的整卷亮度和对比度为目标。校准后的 PNG 写入 `results/volume_a/restored/`。如需复现旧版自动选片，可在上述任一命令后加 `--reference-selection legacy`。输入尺寸、选片不足时的处理以及记录字段见[优化推理说明](docs/OPTIMIZED_INFERENCE.md#中文)。[本地网页演示](demo/README.md)也会自动选片。
 
+### 可选的半幅亮暗分区校正（默认关闭）
+
+适用于已配准的体数据：个别 XY 切片出现清晰的半幅亮暗分界，两侧均可辨认组织纹理，而相邻切片的同一位置没有这条分界。如果只是整张切片相对前后层偏亮或偏暗，使用上面的默认 E1 + σ16 流程即可。
+
+```bash
+python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a_regional --device cuda --regional-correction
+```
+
+程序从原始切片检测分界，在 σ16 之后执行分区校正。输入 PNG 文件名末尾应为连续的原生 Z 编号。最终图像写入 `restored/`，`regional_decisions.csv` 按文件名记录每层是否校正及跳过原因。详见[适用范围与输出说明](docs/OPTIMIZED_INFERENCE.md#半幅亮暗分区校正)。
+
 论文所有主实验均使用[优化版 E1 block32 权重](checkpoints/vemdestripe_e1_block32/best.pth)。独立训练的 block16 仅用于消融对照。优化版流程选择 16 张参考切片，对其均值图做 32×32 像素分块平均。下方单独提交的 Slurm 推理任务默认加载同一份 E1 权重，见[复现说明](docs/PAPER_CODE_ALIGNMENT.md)。
 
 ## 服务器快速运行

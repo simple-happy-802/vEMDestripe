@@ -19,7 +19,11 @@ def main():
                         help="Screen section quality (default) or reproduce the original histogram selector")
     parser.add_argument("--select-only", action="store_true",
                         help="Export reference filenames and a thumbnail sheet without loading network weights")
+    parser.add_argument("--regional-correction", action="store_true",
+                        help="Correct isolated XY half-field intensity steps after sigma16 (default: off)")
     args = parser.parse_args()
+    if args.select_only and args.regional_correction:
+        parser.error("--regional-correction requires inference; omit --select-only")
     torch.set_num_threads(1)
     cv2.setNumThreads(1)
     if args.select_only:
@@ -30,7 +34,7 @@ def main():
         print(f"Selection: {args.output_dir / 'reference_selection.json'}")
         return
     record = run_volume(args.input_dir, args.output_dir, args.checkpoint, args.device, args.workers,
-                        reference_selection=args.reference_selection)
+                        reference_selection=args.reference_selection, regional_correction=args.regional_correction)
     print(f"Restored {record['shape_zyx'][0]} sections in {record['processing_seconds']:.3f} s")
     print(f"Results: {args.output_dir / 'restored'}")
 

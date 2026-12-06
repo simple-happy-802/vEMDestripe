@@ -8,6 +8,7 @@ import hashlib
 from io import BytesIO
 import json
 import mmap
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -186,7 +187,7 @@ def preview_references(input_dir, output_dir, workers=4, *, reference_selection=
 
 
 def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu", workers=4,
-               progress=None, *, reference_selection="quality"):
+               progress=None, *, reference_selection="quality", regional_correction=False):
     """Restore a PNG directory and return the completed processing record.
 
     Each section keeps its input filename. Progress receives completed and total
@@ -194,6 +195,13 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
     """
     started = perf_counter()
     paths, output_dir = _volume_paths(input_dir, output_dir, workers, reference_selection)
+    if regional_correction:
+        indices = [re.search(r"(\d+)$", path.stem) for path in paths]
+        if any(match is None for match in indices):
+            raise ValueError("Regional correction requires consecutive numbered PNG sections")
+        z_indices = [int(match.group()) for match in indices]
+        if any(b != a + 1 for a, b in zip(z_indices, z_indices[1:])):
+            raise ValueError("Regional correction requires consecutively numbered sections without gaps")
     device = torch.device(device)
     if device.type not in {"cpu", "cuda"}:
         raise ValueError("Choose a CPU or CUDA device")
@@ -214,9 +222,9 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
         return torch.from_numpy(image.astype(np.float32) / 255.0)[None, None].to(device)
 
     reference = tensor(build_reference([selected.read_checked(i) for i in selected.indices], block_size=32))
-    output_dir.mkdir(parents=True, exist_ok=False)
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
     volume_shape = selected.shape
-    with TemporaryDirectory(prefix=".processing-", dir=output_dir) as scratch:
+    with TemporaryDirectory(prefix=".processing-", dir=output_dir.parent) as scratch:
         scratch = Path(scratch)
         # A disk-backed byte spool keeps the volume out of the Python heap.
         # Use an explicit mmap lifetime so the scratch file can be removed on Windows.
@@ -268,19 +276,28 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
                 finally:
                     del spool
 
-        restored.rename(output_dir / "restored")
+        ready = scratch / "complete"
+        ready.mkdir()
+        postprocessing = {"scheme": "trend_both_s16", "reference": "complete input volume"}
+        if regional_correction:
+            from .regional import correct_restored_sections
 
-    record = {
-        "status": "complete",
-        "workflow": "fixed-e1-block32-v2" if reference_selection == "quality" else "fixed-e1-block32-v1",
-        "checkpoint_sha256": digest,
-        "device": str(device),
-        **selected.metadata(),
-        "reference_block_size": 32,
-        "postprocessing": {"scheme": "trend_both_s16", "reference": "complete input volume"},
-        "processing_seconds": perf_counter() - started,
-    }
-    marker = output_dir / "processing.json.tmp"
-    marker.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    marker.replace(output_dir / "processing.json")
+            regional = correct_restored_sections(selected, restored, scratch, read_section)
+            postprocessing["regional"] = regional
+            (scratch / regional["decision_file"]).rename(ready / regional["decision_file"])
+        restored.rename(ready / "restored")
+        record = {
+            "status": "complete",
+            "workflow": "fixed-e1-block32-v2" if reference_selection == "quality" else "fixed-e1-block32-v1",
+            "checkpoint_sha256": digest,
+            "device": str(device),
+            **selected.metadata(),
+            "reference_block_size": 32,
+            "postprocessing": postprocessing,
+            "processing_seconds": perf_counter() - started,
+        }
+        (ready / "processing.json").write_text(
+            json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        ready.rename(output_dir)
     return record

@@ -47,6 +47,16 @@ python infer_optimized.py --input-dir input/volume_a --output-dir results/volume
 
 Use `--device cpu` for CPU inference. After E1 inference, the program automatically calibrates brightness and contrast along Z (Gaussian σ = 16 sections) using the complete original volume as the target for overall brightness and contrast. The calibrated PNGs are in `results/volume_a/restored/`. To reproduce an older automatic selection, add `--reference-selection legacy` to either command. See the [input requirements and selection report guide](docs/OPTIMIZED_INFERENCE.md). The [local web demo](demo/README.md) uses the default selector on uploaded PNG stacks.
 
+### Optional half-field correction (off by default)
+
+Use this mode on a registered volume when an isolated XY section has a sharp boundary between a bright half and a dark half, both sides contain visible tissue texture, and the same boundary disappears in adjacent sections. For ordinary section-to-section brightness changes, use the default E1 + σ16 command above.
+
+```bash
+python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a_regional --device cuda --regional-correction
+```
+
+The program detects candidate boundaries in the raw sections and applies regional correction after σ16. Supply consecutively numbered PNGs in native Z order. Final PNGs are in `restored/`, and `regional_decisions.csv` records the decision for each filename. See the [scope and output guide](docs/OPTIMIZED_INFERENCE.md#optional-half-field-correction).
+
 ## Repository layout
 
 ```text
