@@ -27,7 +27,7 @@ For the `quality` selector, check `depth_bins_covered` against `depth_bins_total
 After reviewing the preview, pass the same **original PNG directory** to inference. The selector runs again. The same files and selection mode give the same reference sections. The JSON is a record for review and reproducibility.
 
 ```bash
-python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda
+python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda --batch-size auto
 ```
 
 Use `--device cpu` for a CPU run. The default checkpoint is the bundled portable E1 export. `--checkpoint` accepts another copy of the same verified file. See the [checkpoint record](../checkpoints/README.md) for its origin and [SHA-256](../checkpoints/CHECKSUMS.sha256) for the released checksum.
@@ -39,6 +39,37 @@ To reproduce a run that used the earlier automatic selector, add `--reference-se
 Choose a fresh output directory. `restored/` contains the final lossless PNGs with the input filenames. In `processing.json`, `reference_files` lists the selected filenames and `reference_selection` records the selector mode, version and selection details. The record also includes input order and hashes, checkpoint hash, geometry, device and processing time. The timer includes checkpoint loading, reference selection, inference, postprocessing and saving the PNGs. Use the final images for evaluation.
 
 The [TIFF/directory workflow](METHOD.md#original-inference-postprocessing) defaults to the same E1 block32 weights and has its own postprocessing options. The [Bumbarger13 notebook](../colab/README.md) documents the source of its saved comparison assets.
+
+### Choose a batch size
+
+With a CUDA-enabled PyTorch installation, use `--device cuda` to process several XY sections in one forward pass. Batching changes how E1 schedules sections. All batches share one reference, retain the original Z order and feed a single whole-volume σ16 calibration. The 16 reference sections, σ = 16 and the inference batch size are independent settings.
+
+| Option | Behaviour |
+| --- | --- |
+| `--batch-size auto` (default) | On CUDA, estimates a starting size from free device memory and the height and width of each section. Candidates are 1, 2, 4, 8, 16 and 32. On CPU (the default device), uses 1. |
+| `--batch-size 8` | Requests up to eight sections per pass. Replace 8 with a positive integer. The final batch may be smaller. |
+| `--batch-size 1` | Processes one section per pass, useful for comparisons and low-memory devices. |
+
+After loading the model and reference, automatic mode reserves the larger of 512 MiB or one eighth of free GPU memory in its estimate. It budgets about 1.16 GiB per 1,024 × 1,024 section and scales this with pixel count. For example, 11 GiB free gives a starting batch of eight at 1,024 × 1,024 and two at 2,048 × 2,048 for a sufficiently long stack. This is a memory estimate. Throughput depends on hardware and storage.
+
+If a CUDA inference batch runs out of memory, the program halves the batch size and retries from the same section. This also applies to a manually requested size. If one section cannot fit, free GPU memory or rerun with `--device cpu`.
+
+CUDA inference uses FP32 with TF32 disabled and overlaps transfers with computation. Only 8-bit image data cross the device boundary during batch processing. CUDA output uses lossless PNG at compression level 0 for faster writes. Allow a little over twice the uncompressed stack size on the output drive for the temporary buffer and final PNGs with default settings.
+
+The Python API accepts `"auto"` or a positive integer. Use a new output path for each run.
+
+```python
+from vemdestripe.optimized import run_volume
+
+record = run_volume(
+    "input/volume_a", "results/volume_a_python", device="cuda", batch_size="auto"
+)
+print(record["batching"])
+```
+
+In `processing.json`, `batching` records the requested setting (`requested`), starting batch size (`initial`), batch size after any retries (`effective`) and number of CUDA memory retries (`oom_retries`).
+
+To compare speed with sequential inference, repeat the run with `--batch-size 1` in a separate directory. Keep the device, original stack and selector fixed. Check that `reference_files` and `checkpoint_sha256` match before comparing `processing_seconds`. This measures the complete workflow, including reference selection and saving. Different batch sizes can introduce small floating-point differences that occasionally change rounded PNG values.
 
 ### Optional half-field correction
 
@@ -71,12 +102,43 @@ python infer_optimized.py --select-only --input-dir input/volume_a --output-dir 
 **再运行整卷推理。** 审阅后，将同一份原始 PNG 目录传给推理命令。输入文件、选片模式一致时，程序重新选出的参考片与预览一致。
 
 ```bash
-python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda
+python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda --batch-size auto
 ```
 
 CPU 推理使用 `--device cpu`。E1 推理完成后，程序沿 Z 对各层的平均灰度和灰度标准差的对数作高斯平滑（σ = 16 张原生切片），再以完整原始输入的整卷均值和标准差为目标，逐层校准强度。两种选片模式在整卷推理时都会自动执行这一步；`--select-only` 只导出选片。[σ16 校准实现](../vemdestripe/optimized_alignment.py)
 
 最终无损 PNG 保存在 `restored/`，已完成校准，文件名与输入一致。处理记录 `processing.json` 中，`reference_files` 列出选中的文件名，`reference_selection` 记录选片模式、版本和选择详情。记录还包括输入顺序、尺寸、校验值和用时。ZIP 上传和截面查看见[网页演示](../demo/README.md)。
+
+### 选择推理批量大小
+
+安装支持 CUDA 的 PyTorch 后，使用 `--device cuda` 可让 E1 一次处理多张 XY 切片。各批次共用一张参考图，输出沿用原始 Z 顺序，最后统一进行整卷 σ16 校准。参考片数量、校准的 σ 和每批推理片数相互独立，调整批量不会改变前两项。
+
+| 参数 | 处理方式 |
+| --- | --- |
+| `--batch-size auto`（默认） | 在 CUDA 上，根据当前可用显存和切片高宽，从 1、2、4、8、16、32 中选择起始批量。默认设备为 CPU，此时自动模式每批处理 1 张。 |
+| `--batch-size 8` | 请求每批最多处理 8 张，可将 8 换成其他正整数。最后一批按剩余片数处理。 |
+| `--batch-size 1` | 逐张推理，适合显存紧张或对照测速。 |
+
+模型和参考图加载完成后，自动模式在估算时预留 512 MiB 或当前空闲显存的八分之一，取较大者。每张 1,024 × 1,024 切片按约 1.16 GiB 估算，其他尺寸按像素数等比例调整。例如，空闲显存为 11 GiB 且切片数量充足时，1,024 × 1,024 的起始批量为 8 张，2,048 × 2,048 为 2 张。实际速度还受硬件和磁盘读写影响。
+
+推理时若显存不足，程序会将批量减半，从同一张切片开始重试。手动指定批量时也会执行这一步。如果单张切片仍无法放入显存，请释放显存或改用 `--device cpu` 重新运行。
+
+CUDA 推理采用 FP32，关闭 TF32，图像按 8 位灰度传输，数据传输与计算可以重叠。为加快写盘，CUDA 输出使用无损 PNG，压缩级别为 0。默认流程需同时容纳临时缓存和结果，建议输出盘的可用空间略大于未压缩体数据的两倍。
+
+Python 接口接受 `"auto"` 或正整数。每次运行请指定一个新的输出目录。
+
+```python
+from vemdestripe.optimized import run_volume
+
+record = run_volume(
+    "input/volume_a", "results/volume_a_python", device="cuda", batch_size="auto"
+)
+print(record["batching"])
+```
+
+在 `processing.json` 的 `batching` 中，`requested` 是请求值，`initial` 是起始批量，`effective` 是重试调整后的批量，`oom_retries` 是因显存不足触发的重试次数。
+
+如需对照测速，请用同一设备、同一份原始输入和相同选片模式，另设输出目录，用 `--batch-size 1` 逐张运行。核对两次记录的 `reference_files` 和 `checkpoint_sha256` 一致后，再比较包含自动选片、推理、校准和保存的整卷耗时 `processing_seconds`。批量不同可能带来细微的浮点计算差异，个别像素取整后的灰度值也可能略有不同。
 
 ### 半幅亮暗分区校正
 

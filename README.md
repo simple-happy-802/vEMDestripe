@@ -32,20 +32,24 @@ The Bumbarger13 notebook selects 16 references, runs E1 on 64 consecutive sectio
 
 ## Automatic reference selection and optimized inference
 
-Place one complete volume of numbered, 8-bit grayscale PNG sections in `input/volume_a/`.
-The optimized E1 workflow screens the native XY sections for large dark or bright areas and uneven illumination, then selects 16 with similar brightness and contrast across depth. To inspect the selection on CPU before running the model:
+After [installation](#installation), put one complete volume of numbered, 8-bit grayscale PNG sections in `input/volume_a/`. For fast inference on an NVIDIA GPU, use a CUDA-enabled PyTorch build and choose a new output directory.
+
+```bash
+python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda --batch-size auto
+```
+
+The default selector screens for large dark or bright regions and uneven illumination, then chooses 16 sections of similar brightness and contrast across depth. E1 processes batches of sections using the same reference throughout. The final σ16 calibration smooths brightness and contrast along Z and anchors the output mean and standard deviation to the complete input volume.
+
+* **Batch size.** The default `auto` uses free GPU memory and section dimensions to select up to 32 sections per batch. Use `--batch-size 4` to request four or `--batch-size 1` for one at a time. On CUDA, the program retries smaller batches if memory runs out. The default device is CPU, where `auto` uses one section.
+* **Results.** Find calibrated PNGs in `results/volume_a/restored/`. Check `reference_files` and `batching` in `results/volume_a/processing.json` for the selected sections and actual batch settings.
+
+To preview the selection before restoring a volume, run this optional CPU step on the original input.
 
 ```bash
 python infer_optimized.py --select-only --input-dir input/volume_a --output-dir review/volume_a
 ```
 
-Open `review/volume_a/reference_sections.png` for the common-grayscale preview and `reference_selection.json` for the source filenames and zero-based Z indices. To restore the volume, point the following command at the same **original input**, and choose a new output path. With identical input and selector settings, it selects the same sections.
-
-```bash
-python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda
-```
-
-Use `--device cpu` for CPU inference. After E1 inference, the program automatically calibrates brightness and contrast along Z (Gaussian σ = 16 sections) using the complete original volume as the target for overall brightness and contrast. The calibrated PNGs are in `results/volume_a/restored/`. To reproduce an older automatic selection, add `--reference-selection legacy` to either command. See the [input requirements and selection report guide](docs/OPTIMIZED_INFERENCE.md). The [local web demo](demo/README.md) uses the default selector on uploaded PNG stacks.
+Open `review/volume_a/reference_sections.png` for a common-grayscale preview and `reference_selection.json` for filenames and zero-based Z indices. Use the same input files and selector for restoration. To reproduce earlier selections, add `--reference-selection legacy` to both commands. See the [inference guide](docs/OPTIMIZED_INFERENCE.md) for input requirements, Python usage and memory handling. The [local web demo](demo/README.md) also selects references automatically.
 
 ### Optional half-field correction (off by default)
 

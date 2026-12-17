@@ -12,19 +12,24 @@ Bumbarger13 演示从连续 64 张原图中自动选出 16 张参考片，现场
 
 ## 自动选择参考切片与整卷推理
 
-把同一体数据的全部 8 位灰度 PNG 按原生 Z 顺序编号，放入 `input/volume_a/`。优化版 E1 会检查原生 XY 切片中的大片暗区、亮区和亮度不均，从不同深度选择 16 张亮度、对比度相近的参考片。可以先在 CPU 上只做选片：
+[安装依赖](README.md#installation)后，把一个完整体数据的 8 位灰度 PNG 按原生 Z 顺序编号，放入 `input/volume_a/`。在 NVIDIA 显卡上使用快速推理时，请安装支持 CUDA 的 PyTorch，并指定一个尚不存在的输出目录。
+
+```bash
+python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda --batch-size auto
+```
+
+默认选片程序会检查大片暗区、亮区和亮度不均，从不同深度选出 16 张亮度、对比度相近的参考片。E1 分批处理切片，所有批次共用同一张参考图。推理完成后，程序沿 Z 轴进行 σ16 校准，以原始输入的整卷均值和标准差为目标调整亮度和对比度。
+
+* **批量大小。** 默认的 `auto` 根据当前可用显存和切片尺寸选择每批片数，最多 32 张。可用 `--batch-size 4` 指定每批 4 张，或用 `--batch-size 1` 逐张处理。显存不足时程序会减小批量并重试。省略 `--device` 时使用 CPU，自动模式每次处理 1 张。
+* **输出结果。** 校准后的 PNG 保存在 `results/volume_a/restored/`。`results/volume_a/processing.json` 中的 `reference_files` 和 `batching` 分别记录参考片文件名和实际批量设置。
+
+如需提前检查选片结果，可先在 CPU 上对原始输入运行以下命令。
 
 ```bash
 python infer_optimized.py --select-only --input-dir input/volume_a --output-dir review/volume_a
 ```
 
-打开 `review/volume_a/reference_sections.png`，可在统一灰阶下查看全部参考片。`reference_selection.json` 记录原始文件名和从 0 开始的 Z 索引。审阅后，用**同一份原始输入**和新的输出目录运行整卷推理。输入和选片模式相同时，两次选出的参考片一致。
-
-```bash
-python infer_optimized.py --input-dir input/volume_a --output-dir results/volume_a --device cuda
-```
-
-在 CPU 上将设备设为 `--device cpu`。E1 推理后，程序自动沿 Z 校准亮度和对比度（高斯 σ = 16 张切片），以完整原始输入的整卷亮度和对比度为目标。校准后的 PNG 写入 `results/volume_a/restored/`。如需复现旧版自动选片，可在上述任一命令后加 `--reference-selection legacy`。输入尺寸、选片不足时的处理以及记录字段见[优化推理说明](docs/OPTIMIZED_INFERENCE.md#中文)。[本地网页演示](demo/README.md)也会自动选片。
+打开 `review/volume_a/reference_sections.png`，可在统一灰阶下查看参考片。`reference_selection.json` 记录原始文件名和从 0 开始的 Z 索引。整卷推理时沿用相同的原始输入和选片模式。如需复现旧版自动选片，在两条命令中都加上 `--reference-selection legacy`。输入要求、Python 用法和显存管理详见[优化推理说明](docs/OPTIMIZED_INFERENCE.md#中文)。[本地网页演示](demo/README.md)也会自动选片。
 
 ### 可选的半幅亮暗分区校正（默认关闭）
 

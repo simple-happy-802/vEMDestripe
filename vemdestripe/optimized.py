@@ -18,6 +18,7 @@ from natsort import natsorted
 import numpy as np
 import torch
 
+from .batching import parse_batch_size, restore_batches
 from .model import DEFAULT_CHECKPOINT, create_model
 from .optimized_alignment import fit_volume_luts
 from .reference import build_reference
@@ -187,12 +188,15 @@ def preview_references(input_dir, output_dir, workers=4, *, reference_selection=
 
 
 def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu", workers=4,
-               progress=None, *, reference_selection="quality", regional_correction=False):
+               progress=None, *, reference_selection="quality", regional_correction=False,
+               batch_size="auto"):
     """Restore a PNG directory and return the completed processing record.
 
     Each section keeps its input filename. Progress receives completed and total
     inference section counts. A completed output directory has processing.json.
     """
+    batch_size = parse_batch_size(batch_size)
+    batching = {}
     started = perf_counter()
     paths, output_dir = _volume_paths(input_dir, output_dir, workers, reference_selection)
     if regional_correction:
@@ -234,38 +238,35 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
                 spool = np.ndarray(volume_shape, dtype=np.uint8, buffer=mapping)
                 try:
                     source_hist = np.empty_like(input_hist)
-                    def store_section(z, raw):
-                        spool[z] = raw
-                        source_hist[z] = histogram(raw)
+                    def store_batch(z, raw):
+                        spool[z:z + len(raw)] = raw
+                        for offset, section in enumerate(raw):
+                            source_hist[z + offset] = histogram(section)
 
                     pending_writes = deque()
                     with (
                         ThreadPoolExecutor(max_workers=workers) as readers,
                         ThreadPoolExecutor(max_workers=1) as spool_writer,
-                        torch.no_grad(),
                     ):
-                        for z, image in enumerate(
-                            ordered_map(readers, selected.read_checked, range(len(paths)), workers)
-                        ):
-                            prediction = model(torch.cat((tensor(image), reference), dim=1))
-                            pixels = prediction[0, 0].cpu().numpy()
-                            if not np.isfinite(pixels).all():
-                                raise ValueError(f"Nonfinite network output for {paths[z].name}")
-                            raw = np.rint(np.clip(pixels * 255.0, 0.0, 255.0)).astype(np.uint8)
+                        images = ordered_map(readers, selected.read_checked, range(len(paths)), workers)
+                        for z, raw in restore_batches(model, reference, images, len(paths),
+                                                      batch_size, batching):
                             if len(pending_writes) == 2:
                                 pending_writes.popleft().result()
-                            pending_writes.append(spool_writer.submit(store_section, z, raw))
+                            pending_writes.append(spool_writer.submit(store_batch, z, raw))
                             if progress is not None:
-                                progress(z + 1, len(paths))
+                                for i in range(z, z + len(raw)):
+                                    progress(i + 1, len(paths))
                         while pending_writes:
                             pending_writes.popleft().result()
                     luts = fit_volume_luts(source_hist, input_hist)
                     restored = scratch / "restored"
                     restored.mkdir()
 
+                    compression = 0 if device.type == "cuda" else 1
                     def save_section(z):
                         final = cv2.LUT(spool[z], luts[z])
-                        ok, encoded = cv2.imencode(".png", final, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+                        ok, encoded = cv2.imencode(".png", final, [cv2.IMWRITE_PNG_COMPRESSION, compression])
                         if not ok:
                             raise OSError(f"PNG encoding failed for {paths[z].name}")
                         (restored / paths[z].name).write_bytes(encoded.tobytes())
@@ -291,6 +292,7 @@ def run_volume(input_dir, output_dir, checkpoint=DEFAULT_CHECKPOINT, device="cpu
             "workflow": "fixed-e1-block32-v2" if reference_selection == "quality" else "fixed-e1-block32-v1",
             "checkpoint_sha256": digest,
             "device": str(device),
+            "batching": batching,
             **selected.metadata(),
             "reference_block_size": 32,
             "postprocessing": postprocessing,
